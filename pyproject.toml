@@ -1,5 +1,5 @@
 [project]
-name = "excel-parser"
+name = "spreadsheet-engine"
 version = "0.1.0"
 description = "Compile Excel workbooks into semantic blocks and machine-readable artifacts"
 readme = "README.md"
@@ -30,9 +30,9 @@ dev = [
 spreadsheet-engine = "spreadsheet_engine.app.main:main"
 
 [project.urls]
-Homepage = "https://github.com/your-org/excel-parser"
-Documentation = "https://github.com/your-org/excel-parser#readme"
-Repository = "https://github.com/your-org/excel-parser"
+Homepage = "https://github.com/your-org/spreadsheet-engine"
+Documentation = "https://github.com/your-org/spreadsheet-engine#readme"
+Repository = "https://github.com/your-org/spreadsheet-engine"
 
 [tool.pytest.ini_options]
 testpaths = ["spreadsheet_engine/tests"]

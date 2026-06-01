@@ -1,25 +1,25 @@
-# excel-parser
+# spreadsheet-engine
 
 Open-source **Spreadsheet Understanding Engine** (`spreadsheet_engine`). Compiles Excel workbooks into semantic blocks, compressed formulas, UI render models, and retrieval chunks—without dumping raw cell grids.
 
 Install from PyPI:
 
 ```bash
-pip install excel-parser
+pip install spreadsheet-engine
 # optional LLM block enrichment
-pip install "excel-parser[llm]"
+pip install "spreadsheet-engine[llm]"
 ```
 
 Or from git:
 
 ```bash
-pip install "excel-parser @ git+https://github.com/your-org/excel-parser.git"
+pip install "spreadsheet-engine @ git+https://github.com/your-org/spreadsheet-engine.git"
 ```
 
 ## Quick start
 
 ```bash
-cd excel-parser
+cd spreadsheet-engine
 uv sync --extra dev
 
 # Compile workbook → ./out
@@ -40,7 +40,7 @@ These files are consumed by downstream tools (e.g. [spreadsheet-agent](https://g
 | `artifact_retrieval.jsonl` | Embedding-ready chunks |
 | `artifact_values.jsonl` | Resolved cell values for metric lookup |
 
-Optional: `--enrich-llm` (requires `excel-parser[llm]` and `OPENAI_API_KEY`).
+Optional: `--enrich-llm` (requires `spreadsheet-engine[llm]` and `OPENAI_API_KEY`).
 
 ## Architecture
 
@@ -60,7 +60,7 @@ Place `input_1.xlsx` at the repo root for e2e tests, or rely on skipped tests wh
 
 ## Related projects
 
-- **spreadsheet-agent** — private LangGraph Q&A over compiled artifacts (install `excel-parser`, point `--artifacts` at `out/`).
+- **spreadsheet-agent** — LangGraph Q&A over compiled artifacts (`pip install` this package, compile to `out/`, then use the agent).
 
 ## License
 
