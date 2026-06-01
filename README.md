@@ -1,0 +1,67 @@
+# excel-parser
+
+Open-source **Spreadsheet Understanding Engine** (`spreadsheet_engine`). Compiles Excel workbooks into semantic blocks, compressed formulas, UI render models, and retrieval chunks—without dumping raw cell grids.
+
+Install from PyPI:
+
+```bash
+pip install excel-parser
+# optional LLM block enrichment
+pip install "excel-parser[llm]"
+```
+
+Or from git:
+
+```bash
+pip install "excel-parser @ git+https://github.com/your-org/excel-parser.git"
+```
+
+## Quick start
+
+```bash
+cd excel-parser
+uv sync --extra dev
+
+# Compile workbook → ./out
+uv run spreadsheet-engine compile input_1.xlsx --out ./out
+
+# Single sheet
+uv run spreadsheet-engine compile input_1.xlsx --sheet Dashboard --out ./out
+```
+
+## Artifact outputs (public contract)
+
+These files are consumed by downstream tools (e.g. [spreadsheet-agent](https://github.com/your-org/spreadsheet-agent)):
+
+| File | Purpose |
+|------|---------|
+| `artifact.json` | Semantic IR (blocks, tables, timelines) |
+| `artifact_ui.json` | UI positioning + sparse cell runs |
+| `artifact_retrieval.jsonl` | Embedding-ready chunks |
+| `artifact_values.jsonl` | Resolved cell values for metric lookup |
+
+Optional: `--enrich-llm` (requires `excel-parser[llm]` and `OPENAI_API_KEY`).
+
+## Architecture
+
+```
+Workbook → SparseCellStore → BlockDetection → Table/Timeline/Formula analysis
+         → Semantic enrichment → Retrieval + UI emitters
+```
+
+## Tests
+
+```bash
+uv sync --extra dev
+uv run pytest spreadsheet_engine/tests -q
+```
+
+Place `input_1.xlsx` at the repo root for e2e tests, or rely on skipped tests when absent.
+
+## Related projects
+
+- **spreadsheet-agent** — private LangGraph Q&A over compiled artifacts (install `excel-parser`, point `--artifacts` at `out/`).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
