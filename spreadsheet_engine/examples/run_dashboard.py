@@ -1,25 +1,24 @@
-"""Example: compile Dashboard sheet from input_1.xlsx."""
+"""Example: compile the Dashboard sheet from one or more workbooks."""
 
 from pathlib import Path
 
-from spreadsheet_engine.app.models.options import EngineOptions
-from spreadsheet_engine.app.services.engine import SpreadsheetEngine
+from spreadsheet_engine.app.services.batch import BatchCompiler
 
 ROOT = Path(__file__).resolve().parents[2]
-INPUT = ROOT / "input_1.xlsx"
+INPUTS = [ROOT / "input_1.xlsx"]  # add more paths here for multi-file compilation
 OUT = ROOT / "out" / "dashboard"
 
 
 def main():
-    options = EngineOptions(
-        source_path=INPUT,
+    compiled = BatchCompiler(
+        INPUTS,
         output_dir=OUT,
         sheet_names=["Dashboard"],
         visible_only=False,
         enrich_llm=False,
-    )
-    artifact = SpreadsheetEngine(options).compile_workbook()
-    print(f"Blocks: {sum(len(s.blocks) for s in artifact.sheets)}")
+    ).run()
+    for art in compiled.files:
+        print(f"{art.workbook.file_name}: blocks={sum(len(s.blocks) for s in art.sheets)}")
     print(f"Output: {OUT}/artifact.json")
 
 

@@ -18,4 +18,11 @@ class SheetUIModel(BaseModel):
 
 class WorkbookUIModel(BaseModel):
     source_path: str
+    file_name: str = ""
     sheets: list[SheetUIModel] = Field(default_factory=list)
+
+
+class CompiledUIModel(BaseModel):
+    """Top-level container aggregating UI render models for one or more workbooks."""
+
+    files: list[WorkbookUIModel] = Field(default_factory=list)

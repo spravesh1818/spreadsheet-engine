@@ -9,10 +9,16 @@ from spreadsheet_engine.app.detectors.block_detector import BlockDetectionEngine
 from spreadsheet_engine.app.detectors.composite_merger import CompositeBlockMerger
 from spreadsheet_engine.app.detectors.table_detector import TableDetector
 from spreadsheet_engine.app.detectors.timeline_detector import TimelineDetector
-from spreadsheet_engine.app.models.artifact import SheetArtifact, SheetGridMeta, WorkbookArtifact, WorkbookMeta
+from spreadsheet_engine.app.models.artifact import (
+    CompiledArtifact,
+    SheetArtifact,
+    SheetGridMeta,
+    WorkbookArtifact,
+    WorkbookMeta,
+)
 from spreadsheet_engine.app.models.block import BlockType, RangeGeometry, SemanticBlock
 from spreadsheet_engine.app.models.options import EngineOptions
-from spreadsheet_engine.app.models.ui import SheetUIModel, WorkbookUIModel
+from spreadsheet_engine.app.models.ui import CompiledUIModel, SheetUIModel, WorkbookUIModel
 from spreadsheet_engine.app.parsers.loader import WorkbookLoader
 from spreadsheet_engine.app.parsers.sheet_extractor import SheetExtractor
 from spreadsheet_engine.app.retrieval.chunk_builder import RetrievalChunkBuilder
@@ -54,7 +60,12 @@ class SpreadsheetEngine:
         if options.enrich_llm:
             self._llm = LLMEnrichmentPlugin()
 
-    def compile_workbook(self) -> WorkbookArtifact:
+    def build_artifact(self) -> WorkbookArtifact:
+        """Build the artifact for a single workbook without writing any outputs.
+
+        Populates ``self._value_records`` so callers (e.g. batch compilation) can
+        aggregate resolved values into merged output files.
+        """
         t0 = time.perf_counter()
         loader = WorkbookLoader(self.options)
         loader.load()
@@ -75,6 +86,7 @@ class SpreadsheetEngine:
         artifact = WorkbookArtifact(
             workbook=WorkbookMeta(
                 source_path=str(self.options.source_path),
+                file_name=Path(self.options.source_path).name,
                 sheet_count=total_sheets,
                 visible_sheet_count=visible_count,
                 processed_sheet_count=len(sheets),
@@ -84,7 +96,15 @@ class SpreadsheetEngine:
         )
         if self.options.write_values:
             self._apply_computed_values(artifact, names)
-        self._write_outputs(artifact)
+        return artifact
+
+    def compile_workbook(self) -> WorkbookArtifact:
+        """Build and write outputs for a single workbook (backward-compatible).
+
+        Emits the merged output format with a single entry under ``files``.
+        """
+        artifact = self.build_artifact()
+        write_merged_outputs(self.options, [(artifact, self._value_records)])
         return artifact
 
     def _apply_computed_values(
@@ -179,38 +199,77 @@ class SpreadsheetEngine:
             blocks=blocks,
         )
 
-    def _write_outputs(self, artifact: WorkbookArtifact) -> None:
-        out = Path(self.options.output_dir)
-        out.mkdir(parents=True, exist_ok=True)
-
-        ai_path = out / "artifact.json"
-        ai_path.write_text(artifact.model_dump_json(indent=2), encoding="utf-8")
-        logger.info("Wrote %s", ai_path)
-
-        if self.options.write_ui:
-            ui_model = WorkbookUIModel(
-                source_path=str(self.options.source_path),
-                sheets=[
-                    SheetUIModel(
-                        sheet_name=s.sheet_name,
-                        blocks=[b.ui for b in s.blocks if b.ui],
-                    )
-                    for s in artifact.sheets
-                ],
+def _workbook_ui_model(artifact: WorkbookArtifact) -> WorkbookUIModel:
+    return WorkbookUIModel(
+        source_path=artifact.workbook.source_path,
+        file_name=artifact.workbook.file_name,
+        sheets=[
+            SheetUIModel(
+                sheet_name=s.sheet_name,
+                blocks=[b.ui for b in s.blocks if b.ui],
             )
-            ui_path = out / "artifact_ui.json"
-            ui_path.write_text(ui_model.model_dump_json(indent=2), encoding="utf-8")
-            logger.info("Wrote %s", ui_path)
+            for s in artifact.sheets
+        ],
+    )
 
-        if self.options.write_retrieval:
-            rpath = out / "artifact_retrieval.jsonl"
-            with rpath.open("w", encoding="utf-8") as f:
+
+def write_merged_outputs(
+    options: EngineOptions,
+    items: list[tuple[WorkbookArtifact, list]],
+) -> CompiledArtifact:
+    """Write merged outputs for one or more compiled workbooks.
+
+    ``items`` is a list of ``(WorkbookArtifact, value_records)`` tuples. All
+    workbooks are aggregated into a single set of output files keyed by
+    ``file_name``.
+    """
+    out = Path(options.output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+
+    artifacts = [art for art, _ in items]
+    compiled = CompiledArtifact(
+        files=artifacts,
+        stats={
+            "file_count": len(artifacts),
+            "total_sheets": sum(len(a.sheets) for a in artifacts),
+            "total_blocks": sum(len(s.blocks) for a in artifacts for s in a.sheets),
+        },
+    )
+
+    ai_path = out / "artifact.json"
+    ai_path.write_text(compiled.model_dump_json(indent=2), encoding="utf-8")
+    logger.info("Wrote %s", ai_path)
+
+    if options.write_ui:
+        ui_model = CompiledUIModel(files=[_workbook_ui_model(a) for a in artifacts])
+        ui_path = out / "artifact_ui.json"
+        ui_path.write_text(ui_model.model_dump_json(indent=2), encoding="utf-8")
+        logger.info("Wrote %s", ui_path)
+
+    if options.write_retrieval:
+        rpath = out / "artifact_retrieval.jsonl"
+        with rpath.open("w", encoding="utf-8") as f:
+            for artifact in artifacts:
+                file_name = artifact.workbook.file_name
                 for sheet in artifact.sheets:
                     for block in sheet.blocks:
                         if block.retrieval:
-                            f.write(json.dumps(block.retrieval.model_dump()) + "\n")
-            logger.info("Wrote %s", rpath)
+                            record = block.retrieval.model_dump()
+                            record["file_name"] = file_name
+                            f.write(json.dumps(record) + "\n")
+        logger.info("Wrote %s", rpath)
 
-        if self.options.write_values and self._value_records:
-            vpath = out / "artifact_values.jsonl"
-            ValueEmitter.write_jsonl(vpath, self._value_records)
+    if options.write_values:
+        vpath = out / "artifact_values.jsonl"
+        total = 0
+        with vpath.open("w", encoding="utf-8") as f:
+            for artifact, records in items:
+                file_name = artifact.workbook.file_name
+                for rec in records:
+                    payload = rec.to_dict()
+                    payload["file_name"] = file_name
+                    f.write(json.dumps(payload, default=str) + "\n")
+                    total += 1
+        logger.info("Wrote %s (%d values)", vpath, total)
+
+    return compiled

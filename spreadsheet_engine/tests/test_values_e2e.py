@@ -51,7 +51,7 @@ def test_values_sidecar_emitted(tmp_path):
     raw = json.loads((out / "artifact.json").read_text())
     abc_block = next(
         b
-        for b in raw["sheets"][0]["blocks"]
+        for b in raw["files"][0]["sheets"][0]["blocks"]
         if b.get("table") and b["table"].get("section_title") == "ABC Inventory"
     )
     assert abc_block["table"].get("resolved_sample_rows")

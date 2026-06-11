@@ -6,8 +6,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from spreadsheet_engine.app.models.options import EngineOptions
-from spreadsheet_engine.app.services.engine import SpreadsheetEngine
+from spreadsheet_engine.app.services.batch import BatchCompiler
 
 
 def setup_logging() -> None:
@@ -23,8 +22,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Spreadsheet Understanding Engine")
     sub = p.add_subparsers(dest="command", required=True)
 
-    c = sub.add_parser("compile", help="Compile workbook to semantic artifact")
-    c.add_argument("input", type=Path, help="Path to .xlsx file")
+    c = sub.add_parser("compile", help="Compile workbook(s) to semantic artifact")
+    c.add_argument("input", type=Path, nargs="+", help="Path(s) to .xlsx file")
     c.add_argument("--out", type=Path, default=Path("./out"), help="Output directory")
     c.add_argument(
         "--visible-only",
@@ -50,8 +49,14 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     if args.command == "compile":
-        options = EngineOptions(
-            source_path=args.input,
+        paths: list[Path] = args.input
+        missing = [p for p in paths if not p.exists()]
+        if missing:
+            for p in missing:
+                logging.error("File not found: %s", p)
+            return 1
+
+        shared_options = dict(
             output_dir=args.out,
             visible_only=args.visible_only and not args.all_sheets,
             max_sheets=args.max_sheets,
@@ -60,18 +65,17 @@ def main(argv: list[str] | None = None) -> int:
             parallel_sheets=args.parallel,
             max_workers=args.workers,
         )
-        if not options.source_path.exists():
-            logging.error("File not found: %s", options.source_path)
-            return 1
-        engine = SpreadsheetEngine(options)
-        artifact = engine.compile_workbook()
-        total_blocks = sum(len(s.blocks) for s in artifact.sheets)
-        print(f"\nCompiled {options.source_path}")
-        print(f"  sheets: {artifact.workbook.processed_sheet_count}")
-        print(f"  blocks: {total_blocks}")
-        print(f"  output: {options.output_dir}/artifact.json")
-        if options.write_values:
-            print(f"  values: {options.output_dir}/artifact_values.jsonl")
+        compiled = BatchCompiler(paths, **shared_options).run()
+
+        print(f"\nCompiled {len(compiled.files)} file(s)")
+        for art in compiled.files:
+            total_blocks = sum(len(s.blocks) for s in art.sheets)
+            print(
+                f"  {art.workbook.file_name}: "
+                f"sheets={art.workbook.processed_sheet_count} blocks={total_blocks}"
+            )
+        print(f"  output: {args.out}/artifact.json")
+        print(f"  values: {args.out}/artifact_values.jsonl")
         return 0
     return 1
 

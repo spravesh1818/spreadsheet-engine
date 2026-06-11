@@ -25,6 +25,9 @@ uv sync --extra dev
 # Compile workbook → ./out
 uv run spreadsheet-engine compile input_1.xlsx --out ./out
 
+# Compile multiple workbooks into one merged artifact set
+uv run spreadsheet-engine compile input_1.xlsx input_2.xlsx --out ./out
+
 # Single sheet
 uv run spreadsheet-engine compile input_1.xlsx --sheet Dashboard --out ./out
 ```
@@ -39,6 +42,8 @@ These files are consumed by downstream tools (e.g. [spreadsheet-agent](https://g
 | `artifact_ui.json` | UI positioning + sparse cell runs |
 | `artifact_retrieval.jsonl` | Embedding-ready chunks |
 | `artifact_values.jsonl` | Resolved cell values for metric lookup |
+
+Each compile run produces a single set of these files. Multiple input workbooks are aggregated into one artifact set: `artifact.json` and `artifact_ui.json` hold a top-level `files` list (one entry per workbook, each tagged with `workbook.file_name`), and every `.jsonl` line carries a `file_name` field identifying its source workbook.
 
 Optional: `--enrich-llm` (requires `spreadsheet-engine[llm]` and `OPENAI_API_KEY`).
 
